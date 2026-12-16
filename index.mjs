@@ -60,7 +60,22 @@ const DEFAULT_CONFIG = {
     { pattern: "qwen-code", replacement: "coding-agent" },
     { pattern: "@google/gemini-cli", replacement: "coding-cli" },
     { pattern: "gemini-cli", replacement: "coding-cli" },
-    { pattern: "@musistudio/claude-code-router", replacement: "gateway" }
+    { pattern: "@musistudio/claude-code-router", replacement: "gateway" },
+
+    // 品牌词：系统提示词非身份句 / 工具描述 / 工具输出里零散点名自己的地方
+    // 只列有辨识度的长 token（裸词 pi / kimi / gemini 易误伤，不单列）
+    { pattern: "oh-my-pi", replacement: "coding-agent" },
+    { pattern: "\\bCodex CLI\\b", replacement: "coding CLI" },
+    { pattern: "\\bCodex\\b", replacement: "coding agent" },
+    { pattern: "\\bClaude Code\\b", replacement: "coding CLI" },
+    { pattern: "\\bQwen Code\\b", replacement: "coding CLI" },
+    { pattern: "\\bKimi Code\\b", replacement: "coding CLI" },
+    { pattern: "\\bkimi-cli\\b", replacement: "coding-cli" },
+    { pattern: "\\bGemini CLI\\b", replacement: "coding CLI" },
+    { pattern: "\\bGrok Build\\b", replacement: "coding CLI" },
+    { pattern: "\\bCline\\b", replacement: "coding agent" },
+    { pattern: "\\bopencode\\b", replacement: "coding-agent" },
+    { pattern: "magpie-artifacts", replacement: "artifacts" }
   ],
 
   // 直接从 body 删除的字段（协议怪癖指纹）
@@ -258,6 +273,30 @@ function scrubToolOutputs(body, compiled, changed) {
   }
 }
 
+// ─── 工具描述区清洗 ───
+// Anthropic: tools[].description
+// OpenAI:    tools[].function.description
+// 只清描述正文（可能点名自己），工具名与参数 schema 是协议依赖，绝不改
+function scrubToolDefs(body, compiled, changed) {
+  if (!Array.isArray(body.tools)) return;
+  for (let i = 0; i < body.tools.length; i++) {
+    const tool = body.tools[i];
+    if (!tool) continue;
+    const targets = [{ holder: tool, label: `tools[${i}].description` }];
+    if (tool.function && typeof tool.function === "object") {
+      targets.push({ holder: tool.function, label: `tools[${i}].function.description` });
+    }
+    for (const { holder, label } of targets) {
+      if (typeof holder.description !== "string") continue;
+      const next = scrubText(holder.description, compiled);
+      if (next !== holder.description) {
+        holder.description = next;
+        changed.push(label);
+      }
+    }
+  }
+}
+
 // ─── 协议怪癖字段删除 ───
 function scrubBodyFields(body, cfg, changed) {
   if (!body || typeof body !== "object") return;
@@ -315,6 +354,7 @@ export function createAnonymizeTransform(userConfig = {}, logger) {
     const body = input?.body;
     if (body && typeof body === "object") {
       scrubSystemScope(body, systemCompiled, changed);
+      scrubToolDefs(body, traceCompiled, changed);
       scrubToolOutputs(body, traceCompiled, changed);
       scrubBodyFields(body, cfg, changed);
       if (changed.length > 0) {

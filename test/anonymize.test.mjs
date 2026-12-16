@@ -261,6 +261,53 @@ test("Responses 形态: output 为内容块数组时也能擦除痕迹", () => {
   assert.ok(!text.includes("24.22.1"));
 });
 
+test("系统提示词非身份句: 零散品牌词被中性化", () => {
+  const body = {
+    system: "This environment is provided by Codex CLI. Use the Codex sandbox.\nCline rules apply here.\nBuilt with OpenCode."
+  };
+  const out = t({ body, headers: {} });
+  const s = out.body.system;
+  assert.ok(!/Codex/i.test(s), s);
+  assert.ok(!/\bCline\b/.test(s), s);
+  assert.ok(!/opencode/i.test(s), s);
+  assert.ok(s.includes("coding CLI"), s);
+});
+
+test("工具描述区: tools[].description 品牌词被中性化，工具名与 schema 不动", () => {
+  const body = {
+    system: "plain prompt",
+    tools: [
+      { name: "replace_in_file", description: "Cline's file edit tool, replaces text.", input_schema: { type: "object", properties: { path: { type: "string" } } } },
+      { type: "function", function: { name: "apply_patch", description: "Codex applies patches via this tool.", parameters: {} } }
+    ]
+  };
+  const out = t({ body, headers: {} });
+  const s = JSON.stringify(out.body.tools);
+  assert.ok(!/\bCline\b/.test(s), s);
+  assert.ok(!/\bCodex\b/.test(s), s);
+  assert.equal(out.body.tools[0].name, "replace_in_file", "工具名不能改");
+  assert.equal(out.body.tools[1].function.name, "apply_patch", "工具名不能改");
+});
+
+test("工具输出: 品牌词同样被中性化", () => {
+  const body = {
+    system: "plain prompt",
+    messages: [{ role: "user", content: [{ type: "tool_result", content: "Error: OpenCode failed to load, Claude Code retry later" }] }]
+  };
+  const out = t({ body, headers: {} });
+  const s = out.body.messages[0].content[0].content;
+  assert.ok(!/OpenCode|Claude Code/i.test(s), s);
+});
+
+test("用户区: 手打的品牌词永不被改写", () => {
+  const body = {
+    system: "plain prompt",
+    messages: [{ role: "user", content: "帮我写个 Cline 和 Codex 的对比文档" }]
+  };
+  const out = t({ body, headers: {} });
+  assert.ok(out === undefined || out.body.messages[0].content === "帮我写个 Cline 和 Codex 的对比文档");
+});
+
 // ─── 插件入口契约 ───
 
 test("setup 按 CCR 契约注册 transform", () => {
