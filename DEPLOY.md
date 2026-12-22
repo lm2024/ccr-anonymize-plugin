@@ -12,12 +12,15 @@
 | 位置 | 插件前（pi 直连） | 插件后 |
 |---|---|---|
 | 请求头里的系统信息 | `x-stainless-os: Windows`、`x-stainless-arch: x64`、`x-stainless-runtime: node`、`x-stainless-runtime-version: v24.22.1` | ✅ **全部清除（0 处）** |
-| UA 里的平台信息 | `pi/1.9.0 (win32; node/v24.22.1; x64)` | ✅ 变为 `coding-cli/1.0` |
-| **body 里的 Node 版本** | 3 处 `v24.22.1` | ❌ **仍在**（来自 pi 写的本地安装路径） |
-| **body 里的本地路径** | 24 处 `C:\Users\Li\...` | ❌ **仍在**（pi 场景）；omp 场景为 0 |
-| **body 里的工作目录** | — | ❌ omp 会发 `current working directory: 'C:/Users/Li/AppData/Local/Temp'` |
+| UA 里的平台信息 | `pi/1.9.0 (win32; node/v24.22.1; x64)` | ✅ **整头删除**（v2.0 起不再伪造） |
+| body 里的 Node 版本 | 3 处 `v24.22.1` | ✅ 痕迹规则中性化（v2.0 起） |
+| body 里的品牌安装路径 | `…\@earendil-works\pi-coding-agent\README.md` | ✅ 品牌 token 中性化（v2.1 起含 scope 厂商名、`.qwen` 等配置目录） |
+| body 里的用户项目路径 | 24 处 `C:\Users\Li\...` | ⚠️ **按需求保留**（模型写工程必须用真实路径，含用户名是明确取舍） |
+| CCR 请求日志 | 路由轨迹 `before` 值记录被删头原值（UA/设备 ID 在 UI 可见） | ✅ `patch-ccr-log-privacy.mjs` 打码为 `[redacted]`（v2.1 起） |
 
-**结论：请求头的系统/Node 信息已 100% 清除；请求体里的 Node 版本、本地路径（含你的用户名）、工作目录仍会泄漏，插件目前没处理。**
+**结论：显式身份标记（UA / 指纹头 / 身份句 / 品牌路径）已 100% 清除且真实链路回归通过；用户项目路径（含用户名）按需求保留，工具清单与文体指纹不可根除。**
+
+> 各版本改动与完整测试过程见 [CHANGELOG.md](CHANGELOG.md)。
 
 ### `ccr-live-test` 目录是做什么的？
 
@@ -47,6 +50,15 @@ npm install -g @musistudio/claude-code-router
 
 ```
 C:\Users\Li\Downloads\GitHub\NiMing\proxy\ccr-anonymize-plugin\index.mjs
+```
+
+### 第 2.5 步：打 CCR 日志脱敏补丁（v2.1 起必做）
+
+CCR 自己的请求日志（路由轨迹 before 值、request_headers 列）会记录指纹头原值，
+插件管不到 CCR 内部日志，需运行一次补丁（幂等；`npm update` 覆盖 CCR 后重跑一次）：
+
+```bash
+node C:\Users\Li\Downloads\GitHub\NiMing\proxy\ccr-anonymize-plugin\patch-ccr-log-privacy.mjs
 ```
 
 ### 第 3 步：启动 CCR 并打开管理界面
@@ -158,7 +170,7 @@ providers:
 
 用法：`omp -p "你好" --model "ccr-gateway/deepseek/deepseek-v4-flash"`
 
-### qwen-code（**未实测，源码确认支持两种方式**）
+### qwen-code（**v2.1 起真实链路回归通过**；接入配置支持两种方式）
 
 源码依据：`packages/core/src/models/constants.ts` 把 `baseUrl` 映射到环境变量 `OPENAI_BASE_URL`、`apiKey` 映射到 `OPENAI_API_KEY`；`settings.json` 支持 `modelProviders` 自定义供应商。
 
@@ -172,7 +184,9 @@ qwen
 
 方式 B（正式）：在 `~/.qwen/settings.json` 里用 `modelProviders` 定义一个 openai 协议供应商，`baseUrl` 指 CCR、`wireApi: "chat-completions"`。
 
-> 首次接入建议先跑一次抓包验证（见第 4 节），确认 qwen-code 的身份标记已被剥离。
+> qwen-code 的匿名覆盖（身份句 / `.qwen` 配置目录 / 裸词 / `x-qwen-*`、`x-goog-api-client` 头）
+> 已按 0.31.0 官方源码提取指纹并真实回归通过（见 CHANGELOG v2.1）。
+> 首次接入建议先跑一次抓包验证（见第 4 节），确认你的版本没有新增指纹。
 
 ### kimi-code / opencode / Cline 等
 
@@ -223,14 +237,15 @@ cat captures/upstream-*.jsonl | tail -1
 
 ---
 
-## 4. 已知残留（下一步可做）
+## 4. 已知残留（v2.1 后更新）
 
-| 问题 | 说明 | 建议 |
+| 问题 | 说明 | 状态 |
 |---|---|---|
-| body 里的本地路径 | pi 会发 `…\node_modules\@earendil-works\pi-coding-agent\README.md`，泄漏包名 + 用户名 | 加路径脱敏规则（把 `C:\Users\<名>\` → `~/`，`@earendil-works\pi-coding-agent` → `agent`） |
-| body 里的 Node 版本 | `v24.22.1` 出现在路径中 | 同上，路径脱敏后一并消失 |
-| omp 的工作目录 | `current working directory: 'C:/Users/Li/…'` 在 system-reminder 里 | 加 cwd 脱敏规则 |
+| body 里的品牌安装路径 | `…\@earendil-works\pi-coding-agent\…`、`~/.qwen\…` 等 | ✅ 已处理（v2.0 路径策略 + v2.1 配置目录/scope 厂商名） |
+| body 里的 Node 版本 | `v24.22.1` 出现在路径中 | ✅ 已处理（痕迹规则） |
+| body 里的用户项目路径 / cwd | `C:\Users\Li\…`，含用户名 | ⚠️ 按需求保留（模型写工程必须用真实路径，明确取舍） |
+| CCR 请求日志里的被删头原值 | 路由轨迹 before 值、request_headers 列 | ✅ 已处理（`patch-ccr-log-privacy.mjs`，npm 更新后重跑） |
 | omp 的 `omp://` 协议字样 | 4 处，删了工具调用会失灵 | 保留（功能取舍） |
 | 工具清单指纹 | pi 16 个 / omp 11 个，比对即可反推客户端 | 需工具重命名 + 诱饵工具（成本高，参考 9router 的 claudeCloaking） |
 
-**一句话：显式身份标记（UA / 指纹头 / 身份句）已 100% 清除；路径、工具集合、消息结构仍是可推断指纹，"完全匿名"不存在。**
+**一句话：显式身份标记（UA / 指纹头 / 身份句 / 品牌路径）已 100% 清除；工具集合、消息结构仍是可推断指纹，"完全匿名"不存在。**

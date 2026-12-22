@@ -334,3 +334,88 @@ test("pluginConfig 自定义规则与默认规则叠加生效", () => {
   const out2 = t2({ body: { system: "You are Kimi Code." }, headers: {} });
   assert.equal(out2.body.system, "You are a generic assistant.");
 });
+
+// ─── qwen 泄漏修复回归（2026-12-22：qwen-code 0.31.0 源码提取） ───
+
+test("qwen: 真实身份句（含 Alibaba Group）整行被中性化", () => {
+  const body = {
+    system: "You are Qwen Code, an interactive CLI agent developed by Alibaba Group, specializing in software engineering tasks. Your primary goal is to help users safely and efficiently, adhering strictly to the following instructions and utilizing your available tools.\n# Operating Principles\n..."
+  };
+  const out = t({ body, headers: {} });
+  assert.ok(out.body.system.startsWith("You are a coding assistant."), out.body.system);
+  assert.ok(!/Qwen|Alibaba/i.test(out.body.system), out.body.system);
+});
+
+test("qwen: 工具输出里的 .qwen 配置目录路径被中性化（此前被路径白名单保护导致泄漏）", () => {
+  const body = {
+    system: "plain prompt",
+    messages: [{ role: "user", content: [{ type: "tool_result", content: "error: this repository's C:\\Users\\Li\\.qwen\\settings.json turns bundler mode off; see ~/.qwen/statusline-command.sh for examples" }] }]
+  };
+  const out = t({ body, headers: {} });
+  const s = out.body.messages[0].content[0].content;
+  assert.ok(!/\.qwen[\\/]/i.test(s), s);
+  assert.ok(s.includes("settings.json"), s); // 路径其余部分保留
+});
+
+test("qwen: 裸词 qwen 被中性化，qwen3 型号名不受影响，Qwen Code 不被拆词", () => {
+  const body = {
+    system: "plain prompt",
+    messages: [{ role: "user", content: [{ type: "tool_result", content: "run `qwen update`; model qwen3-max selected; Qwen Code extension loaded" }] }]
+  };
+  const out = t({ body, headers: {} });
+  const s = out.body.messages[0].content[0].content;
+  assert.ok(!/\bqwen\b/i.test(s), s);
+  assert.ok(s.includes("qwen3-max"), s); // 型号名保留
+  assert.ok(!/coding-agent Code/.test(s), s); // "Qwen Code" 整体替换，不拆词
+});
+
+test("qwen: 用户项目路径与用户手打 qwen 字样不被误伤", () => {
+  const body = {
+    system: "plain prompt",
+    messages: [{ role: "user", content: "我的项目在 D:\\projects\\qwen-portal，请解释 qwen 是什么" }]
+  };
+  const out = t({ body, headers: {} });
+  if (out?.body) {
+    assert.equal(out.body.messages[0].content, "我的项目在 D:\\projects\\qwen-portal，请解释 qwen 是什么");
+  }
+});
+
+test("新指纹头: x-qwen-* / x-goog-api-client / x-slash-command 被删除", () => {
+  const out = t({
+    body: { system: "plain prompt" },
+    headers: {
+      "x-qwen-agent-id": "a1",
+      "x-qwen-caller-id": "c1",
+      "x-goog-api-client": "gl-js/1.0 qwen-code/0.31.0",
+      "x-slash-command": "test"
+    }
+  });
+  const patch = out.headers ?? out;
+  assert.equal(patch["x-qwen-agent-id"], null);
+  assert.equal(patch["x-qwen-caller-id"], null);
+  assert.equal(patch["x-goog-api-client"], null);
+  assert.equal(patch["x-slash-command"], null);
+});
+
+test("npm scope 厂商名: @earendil-works 等在品牌安装路径内被中性化", () => {
+  const body = {
+    system: "Main documentation: C:\\Users\\Li\\Downloads\\apps\\node-v24.22.1-win-x64\\node_modules\\@earendil-works\\pi-coding-agent\\README.md"
+  };
+  const out = t({ body, headers: {} });
+  const s = out.body.system;
+  assert.ok(!/earendil/i.test(s), s);
+  assert.ok(!/pi-coding/i.test(s), s);
+  assert.ok(s.includes("README.md"), s);
+});
+
+test("用户项目里的同名依赖路径不被误伤（@anthropic-ai 等 scope 不在品牌白名单）", () => {
+  const body = {
+    system: "plain prompt",
+    messages: [{ role: "user", content: [{ type: "tool_result", content: "D:\\proj\\node_modules\\@anthropic-ai\\sdk\\src\\index.ts ok" }] }]
+  };
+  const out = t({ body, headers: {} });
+  if (out?.body) {
+    const s = out.body.messages[0].content[0].content;
+    assert.ok(s.includes("@anthropic-ai\\sdk"), s);
+  }
+});

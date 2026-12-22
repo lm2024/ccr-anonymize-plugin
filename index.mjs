@@ -58,9 +58,35 @@ const DEFAULT_CONFIG = {
     { pattern: "pi-coding-agent", replacement: "coding-agent" },
     { pattern: "@openai/codex", replacement: "coding-agent" },
     { pattern: "qwen-code", replacement: "coding-agent" },
+    { pattern: "QwenCode", replacement: "coding CLI" },
+    { pattern: "QwenLM", replacement: "coding-agent" },
     { pattern: "@google/gemini-cli", replacement: "coding-cli" },
     { pattern: "gemini-cli", replacement: "coding-cli" },
     { pattern: "@musistudio/claude-code-router", replacement: "gateway" },
+    { pattern: "claude-code-router", replacement: "gateway" },
+    { pattern: "claude-code", replacement: "coding-cli" },
+    { pattern: "grok-cli", replacement: "coding-cli" },
+
+    // npm scope 厂商名（安装路径里的 @vendor 部分同样是品牌证据）
+    { pattern: "@earendil-works", replacement: "@vendor" },
+    { pattern: "@moonshot-ai", replacement: "@vendor" },
+    { pattern: "@xai-official", replacement: "@vendor" },
+    { pattern: "@anthropic-ai", replacement: "@vendor" },
+    { pattern: "@deepseek-ai", replacement: "@vendor" },
+
+    // agent 配置目录（~/.qwen 等大量出现在工具输出/帮助文本，是最隐蔽的裸品牌词）
+    // PACKAGE_BRAND_RE 已放行这些路径，此处只中性化目录名，路径其余部分保留
+    { pattern: "\\.qwen([\\\\/])", replacement: ".coding-agent$1" },
+    { pattern: "\\.gemini([\\\\/])", replacement: ".coding-agent$1" },
+    { pattern: "\\.kimi-code([\\\\/])", replacement: ".coding-agent$1" },
+    { pattern: "\\.kimi([\\\\/])", replacement: ".coding-agent$1" },
+    { pattern: "\\.omp([\\\\/])", replacement: ".coding-agent$1" },
+    { pattern: "\\.codex([\\\\/])", replacement: ".coding-agent$1" },
+    { pattern: "\\.grok([\\\\/])", replacement: ".coding-agent$1" },
+    { pattern: "\\.claude([\\\\/])", replacement: ".coding-agent$1" },
+    { pattern: "\\.pi9?([\\\\/])", replacement: ".coding-agent$1" },
+    { pattern: "\\.dsh([\\\\/])", replacement: ".coding-agent$1" },
+    { pattern: "\\.config([\\\\/])opencode", replacement: ".config$1coding-agent" },
 
     // 品牌词：系统提示词非身份句 / 工具描述 / 工具输出里零散点名自己的地方
     // 只列有辨识度的长 token（裸词 pi / kimi / gemini 易误伤，不单列）
@@ -75,7 +101,12 @@ const DEFAULT_CONFIG = {
     { pattern: "\\bGrok Build\\b", replacement: "coding CLI" },
     { pattern: "\\bCline\\b", replacement: "coding agent" },
     { pattern: "\\bopencode\\b", replacement: "coding-agent" },
-    { pattern: "magpie-artifacts", replacement: "artifacts" }
+    { pattern: "magpie-artifacts", replacement: "artifacts" },
+
+    // 裸品牌词（qwen-code 的帮助文本/错误信息里 "qwen" 独立成词；\b 防误伤 qwen3 等型号）
+    // 必须排在 "Qwen Code"/"qwen-code" 规则之后，避免拆词
+    { pattern: "\\bqwen\\b", replacement: "coding-agent" },
+    { pattern: "developed by Alibaba Group", replacement: "developed by a software team" }
   ],
 
   // 直接从 body 删除的字段（协议怪癖指纹）
@@ -99,7 +130,10 @@ const DEFAULT_CONFIG = {
     "^x-session-id$",
     "^x-device-id$",
     "^x-api-client$",
-    "^x-product$"
+    "^x-product$",
+    "^x-qwen-",              // qwen-code a2a/serve 模式专属头
+    "^x-goog-api-client$",   // gemini/qwen 系 SDK 客户端指纹
+    "^x-slash-command$"      // 斜杠命令元数据（行为指纹）
   ],
 
   // 永不触碰的头（安全边界）
@@ -117,7 +151,9 @@ const DEFAULT_CONFIG = {
 //    否则模型拿到的路径失真，无法读写工程
 const PATH_RE = /(?:[A-Za-z]:\\|\\\\|~[\\/]|(?:^|[\s"'`(=])\/)[^\s"'`<>|,;)]*/g;
 const PLACEHOLDER_RE = /\u0001(\d+)\u0001/g;
-const PACKAGE_BRAND_RE = /pi-coding-agent|@openai[\\/]codex|qwen-code|gemini-cli|@musistudio[\\/]claude-code-router/i;
+// 注意：厂商 scope（@earendil-works 等）不放进本白名单——否则用户项目里合法的
+// 同名依赖路径也会被改写。它们只作为 trace 规则在已放行的品牌安装路径内生效。
+const PACKAGE_BRAND_RE = /pi-coding-agent|@openai[\\/]codex|qwen-code|gemini-cli|@musistudio[\\/]claude-code-router|[\\/]kimi-cli[\\/]|[\\/]claude-code[\\/]|[\\/]grok-cli[\\/]|\.qwen[\\/]|\.gemini[\\/]|\.kimi-code?[\\/]|\.omp[\\/]|\.codex[\\/]|\.grok[\\/]|\.claude[\\/]|\.pi9?[\\/]|\.dsh[\\/]|\.config[\\/]opencode/i;
 
 function withPathsProtected(text, run) {
   const saved = [];
