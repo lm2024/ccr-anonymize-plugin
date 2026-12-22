@@ -4,6 +4,45 @@
 
 ---
 
+## v2.1.1 — 版本/运行环境指纹修复：Node / OS / bun（2026-12-22）
+
+### 背景（用户提问："会泄露 node 版本、操作系统版本吗？还有 bun 版本等等"）
+
+实测探查发现请求头侧干净（UA 整删、x-stainless-os/arch/runtime/runtime-version
+整删），但**请求体**有三个版本泄漏缺口：
+
+1. **Node 版本（连字符形态）**：安装目录名 `node-v24.22.1-win-x64` 里的
+   `24.22.1` 泄漏——原有规则只覆盖 `Node v24.22.1` / `node/v24.22.1` 两种写法；
+2. **bun 全家无规则**：`Bun/1.1.38`、`bun-v1.1.38`、`bun 1.2.5` 版本串，
+   以及 `~/.bun/` 运行时目录路径，全部原样透传；
+3. **OS/架构平台 token**：`win32`、`win-x64`、`windows-amd64`、`linux-x64`
+   等（路径目录名与平台串）未覆盖；OS 版本号（`Windows 10.0.19045` 等）同样。
+
+### 改动（index.mjs）
+
+- traceRules 新增：`node[-/ ]v?X.Y.Z` → `node`（覆盖连字符/空格形态）；
+  `bun[/ -]?v?X.Y.Z` → `bun`（覆盖 Bun/、bun-v、bun 三种写法，`bundle`/`bun.exe`
+  等非版本词不受影响）；OS 版本号规则（`Windows 10/11/NT x.y/Server xxxx`、
+  `macOS X.Y`、`Darwin X.Y` → 保留系统名只抹版本）；平台 token 规则
+  （win32/win-x64/windows-amd64/darwin-*/linux-* 等 → `os-arch`）；
+- 新增 `.bun/` 运行时目录中性化（→ `.runtime/`）；
+- PACKAGE_BRAND_RE 放行 `node-vX.Y.Z` 与 `.bun/` 环境路径（品牌路径内规则才可改写）。
+
+### 测试
+
+- 单测 36 → **40/40**（新增 4 用例：node-v 目录形态、bun 三种写法 + 误伤反例
+  `bundle`/`bun.exe`、`.bun` 路径、OS 版本号/平台 token + 系统名保留）；
+- 真实链路回归 10/10 复跑（断言加严：`node[-/ ]v?\d`、`.bun[\\/]`、`bun[/ -]v?\d`、
+  `win-x64`、`win32`、`windows-amd64`、`linux-x64` 全部进 LEAK_BODY 黑名单），
+  经真实 CCR 网关 → mimo-v2.6-flash 全 200，三层日志全干净。
+
+### 残余（有意保留）
+
+- 裸词 `x64`/`arm64`（大量出现在构建上下文，替换会误导模型交叉编译）；
+- 裸词 `Windows`（不带版本时过于通用）；盘符 `C:\`（真实路径取舍）。
+
+---
+
 ## v2.1 — qwen 泄漏修复 + CCR 请求日志脱敏补丁（2026-12-22）
 
 ### 背景（用户实测报告的两个问题）

@@ -54,6 +54,16 @@ const DEFAULT_CONFIG = {
     // Node 版本号（"Node v24.22.1" / "node/v24.22.1" / "Node.js 24.22.1"）
     { pattern: "Node(?:\\.js)?\\s*v?\\d+\\.\\d+\\.\\d+", replacement: "Node.js" },
     { pattern: "node/v\\d+\\.\\d+\\.\\d+", replacement: "node" },
+    // 安装目录名形态 node-v24.22.1-win-x64（连字符/空格，原规则打不到）
+    { pattern: "node[-/ ]v?\\d+\\.\\d+\\.\\d+", replacement: "node" },
+    // bun 运行时版本（Bun/1.1.38 / bun-v1.1.38 / bun 1.2.5）
+    { pattern: "\\bbun[/ -]?v?\\d+\\.\\d+\\.\\d+", replacement: "bun" },
+    // OS 版本号（保留系统名、只抹版本）
+    { pattern: "Windows (?:NT \\d+\\.\\d+|1[01]|Server \\d{4})", replacement: "Windows" },
+    { pattern: "macOS \\d+(?:\\.\\d+)+", replacement: "macOS" },
+    { pattern: "Darwin \\d+(?:\\.\\d+)+", replacement: "Darwin" },
+    // OS/架构平台 token（路径目录名 win-x64、平台串 win32 等）
+    { pattern: "win-x64|win-arm64|win32|windows-amd64|windows-arm64|darwin-x64|darwin-arm64|macos-x64|macos-arm64|linux-x64|linux-arm64|linux-amd64", replacement: "os-arch" },
     // 包名（各 agent 的 npm 包名出现在 stack trace、文档与环境信息里）
     { pattern: "pi-coding-agent", replacement: "coding-agent" },
     { pattern: "@openai/codex", replacement: "coding-agent" },
@@ -86,6 +96,7 @@ const DEFAULT_CONFIG = {
     { pattern: "\\.claude([\\\\/])", replacement: ".coding-agent$1" },
     { pattern: "\\.pi9?([\\\\/])", replacement: ".coding-agent$1" },
     { pattern: "\\.dsh([\\\\/])", replacement: ".coding-agent$1" },
+    { pattern: "\\.bun([\\\\/])", replacement: ".runtime$1" },
     { pattern: "\\.config([\\\\/])opencode", replacement: ".config$1coding-agent" },
 
     // 品牌词：系统提示词非身份句 / 工具描述 / 工具输出里零散点名自己的地方
@@ -153,7 +164,7 @@ const PATH_RE = /(?:[A-Za-z]:\\|\\\\|~[\\/]|(?:^|[\s"'`(=])\/)[^\s"'`<>|,;)]*/g;
 const PLACEHOLDER_RE = /\u0001(\d+)\u0001/g;
 // 注意：厂商 scope（@earendil-works 等）不放进本白名单——否则用户项目里合法的
 // 同名依赖路径也会被改写。它们只作为 trace 规则在已放行的品牌安装路径内生效。
-const PACKAGE_BRAND_RE = /pi-coding-agent|@openai[\\/]codex|qwen-code|gemini-cli|@musistudio[\\/]claude-code-router|[\\/]kimi-cli[\\/]|[\\/]claude-code[\\/]|[\\/]grok-cli[\\/]|\.qwen[\\/]|\.gemini[\\/]|\.kimi-code?[\\/]|\.omp[\\/]|\.codex[\\/]|\.grok[\\/]|\.claude[\\/]|\.pi9?[\\/]|\.dsh[\\/]|\.config[\\/]opencode/i;
+const PACKAGE_BRAND_RE = /pi-coding-agent|@openai[\\/]codex|qwen-code|gemini-cli|@musistudio[\\/]claude-code-router|[\\/]kimi-cli[\\/]|[\\/]claude-code[\\/]|[\\/]grok-cli[\\/]|node-v\d+\.\d+\.\d+|\.bun[\\/]|\.qwen[\\/]|\.gemini[\\/]|\.kimi-code?[\\/]|\.omp[\\/]|\.codex[\\/]|\.grok[\\/]|\.claude[\\/]|\.pi9?[\\/]|\.dsh[\\/]|\.config[\\/]opencode/i;
 
 function withPathsProtected(text, run) {
   const saved = [];

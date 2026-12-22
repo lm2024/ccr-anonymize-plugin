@@ -419,3 +419,50 @@ test("用户项目里的同名依赖路径不被误伤（@anthropic-ai 等 scope
     assert.ok(s.includes("@anthropic-ai\\sdk"), s);
   }
 });
+
+// ─── 版本/运行环境指纹修复回归（2026-12-22 第二轮） ───
+
+test("node 版本: 安装目录名形态 node-v24.22.1-win-x64 的版本与平台 token 被抹", () => {
+  const body = {
+    system: "docs: C:\\Users\\Li\\apps\\node-v24.22.1-win-x64\\node_modules\\@earendil-works\\pi-coding-agent\\README.md"
+  };
+  const out = t({ body, headers: {} });
+  const s = out.body.system;
+  assert.ok(!/\d+\.\d+\.\d+/.test(s), s);
+  assert.ok(!/win-x64/i.test(s), s);
+  assert.ok(s.includes("README.md"), s);
+});
+
+test("bun 版本: Bun/1.1.38、bun-v1.1.38、bun 1.2.5 均被抹；bundle 等词不受影响", () => {
+  const body = {
+    system: "plain prompt",
+    messages: [{ role: "user", content: [{ type: "tool_result", content: "runtime Bun/1.1.38 (win32; x64); bun-v1.1.38 ok; bun 1.2.5; keep bundle and bun.exe" }] }]
+  };
+  const out = t({ body, headers: {} });
+  const s = out.body.messages[0].content[0].content;
+  assert.ok(!/1\.1\.38|1\.2\.5/.test(s), s);
+  assert.ok(s.includes("bundle"), s);
+  assert.ok(s.includes("bun.exe"), s);
+});
+
+test(".bun 运行时目录路径被中性化", () => {
+  const body = {
+    system: "plain prompt",
+    messages: [{ role: "user", content: [{ type: "tool_result", content: "C:\\Users\\Li\\.bun\\bin\\bun.exe ok" }] }]
+  };
+  const out = t({ body, headers: {} });
+  const s = out.body.messages[0].content[0].content;
+  assert.ok(!/\.bun[\\/]/i.test(s), s);
+  assert.ok(s.includes("bun.exe"), s);
+});
+
+test("OS 版本号被抹（保留系统名），平台 token 中性化", () => {
+  const body = {
+    system: "platform win32 running on Windows 10.0.19045, macOS 14.2.1, Darwin 23.2.0, target linux-x64"
+  };
+  const out = t({ body, headers: {} });
+  const s = out.body.system;
+  assert.ok(!/10\.0\.19045|14\.2\.1|23\.2\.0/.test(s), s);
+  assert.ok(!/win32|linux-x64/i.test(s), s);
+  assert.ok(/Windows/.test(s) && /macOS/.test(s), s);
+});

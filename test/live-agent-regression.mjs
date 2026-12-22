@@ -111,7 +111,7 @@ const traces = db.prepare(
 const traceByLog = new Map(traces.map((t) => [t.request_log_id, t.trace_json]));
 
 const LEAK_HEADER = /qwen|pi\/|omp\/|kimi|stainless|msh|claude-cli|codex_cli|opencode|grok|gemini-cli|cline|"user-agent"|x-app|goog-api|slash-command|qwen-agent/i;
-const LEAK_BODY = /qwen|pi-coding|@earendil|@moonshot|@xai-|@anthropic-ai|@deepseek-ai|omp's|kimi|claude code|codex|opencode|grok|gemini cli|cline|alibaba|\.qwen[\\/]|\.gemini[\\/]|\.kimi[\\/]|node\/v\d/i;
+const LEAK_BODY = /qwen|pi-coding|@earendil|@moonshot|@xai-|@anthropic-ai|@deepseek-ai|omp's|kimi|claude code|codex|opencode|grok|gemini cli|cline|alibaba|\.qwen[\\/]|\.gemini[\\/]|\.kimi[\\/]|node[-/ ]v?\d|\.bun[\\/]|bun[/ -]v?\d|win-x64|win32|windows-amd64|linux-x64/i;
 // trace 只查 before/after 的"值"（路径里保留被删头的名字属调试审计，不算泄漏）
 const LEAK_TRACE = /"(?:before|after)":"(?!\[redacted\])[^"]*(?:qwen|pi\/|omp\/|kimi|stainless|msh|claude|codex|opencode|grok|gemini|cline|alibaba|earendil|moonshot)/i;
 
